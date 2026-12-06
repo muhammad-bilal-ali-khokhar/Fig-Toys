@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiRequest } from "@/lib/apiClient";
-import type { BankAccount, CashDrawer, Contact, ProductSummary, TransactionDetail, Unit } from "@/lib/api-types";
+import type { BankAccount, CashDrawer, Contact, InventoryData, ProductSummary, TransactionDetail, Unit } from "@/lib/api-types";
 import { brandOf } from "@/lib/api-types";
 import { useApi } from "@/lib/use-api";
 
@@ -88,6 +88,7 @@ export default function PurchaseReturnsPage() {
   const { data: bankData } = useApi<BankAccount[]>("/bank-account");
   const { data: contacts } = useApi<Contact[]>("/contact");
   const { data: products } = useApi<ProductSummary[]>("/product");
+  const { data: inventory } = useApi<InventoryData>("/inventory");
   const [contactId, setContactId] = useState<string | null>(null);
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -229,8 +230,13 @@ export default function PurchaseReturnsPage() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [searchFocused]);
 
+  const looseQtyByProduct = useMemo(
+    () => new Map((inventory?.products ?? []).map((p) => [p.id, p.qty])),
+    [inventory],
+  );
+
   const productOptions = (products ?? [])
-    .filter((p) => p.inStock > 0)
+    .filter((p) => (looseQtyByProduct.get(p.id) ?? 0) > 0)
     .map((p) => ({
       value: p.id,
       label: `${p.brand} ${p.model} ${p.storage ?? ""} ${p.ram ?? ""} ${p.screenSize ?? ""} ${p.color ?? ""}`.trim(),
@@ -241,16 +247,17 @@ export default function PurchaseReturnsPage() {
   const flatRows = useMemo<FlatRow[]>(() => {
     const rows: FlatRow[] = [];
     results.forEach((r, i) => {
-      if (r.units.length === 0) {
+      const loose = looseQtyByProduct.get(r.id) ?? 0;
+      if (loose > 0) {
         rows.push({
           kind: "product",
           product: r,
           productIndex: i,
           added: cart.some((l) => l.productId === r.id && !l.unitId),
-          inStock: (products ?? []).find((p) => p.id === r.id)?.inStock ?? 0,
+          inStock: loose,
         });
-        return;
       }
+      if (r.units.length === 0) return;
       r.units.forEach((u) =>
         rows.push({
           kind: "unit",
@@ -261,7 +268,7 @@ export default function PurchaseReturnsPage() {
       );
     });
     return rows;
-  }, [results, cart, products]);
+  }, [results, cart, looseQtyByProduct]);
 
   const cartGroups = useMemo(() => {
     const map = new Map<string, { key: string; label: string; cost: number; lines: ReturnLine[] }>();
@@ -471,7 +478,7 @@ export default function PurchaseReturnsPage() {
     const price = returnPrice.trim()
       ? parseFloat(returnPrice)
       : parseFloat(product.costPrice ?? prod?.costPrice ?? "0") || 0;
-    const available = prod?.inStock ?? Infinity;
+    const available = looseQtyByProduct.get(product.id) ?? 0;
     const existingQty = cart.filter((l) => l.productId === product.id && !l.unitId).reduce((s, l) => s + l.quantity, 0);
     if (existingQty + qty > available) {
       toast(`Only ${available} pcs available for ${brandOf(product)} ${product.model}. You tried to add ${existingQty + qty} pcs.`, "error");
@@ -511,7 +518,7 @@ export default function PurchaseReturnsPage() {
     const qty = 1;
     const prod = (products ?? []).find((p) => p.id === product.id);
     const price = parseFloat(product.costPrice ?? prod?.costPrice ?? "0") || 0;
-    const available = prod?.inStock ?? Infinity;
+    const available = looseQtyByProduct.get(product.id) ?? 0;
     const existingQty = cart.filter((l) => l.productId === product.id && !l.unitId).reduce((s, l) => s + l.quantity, 0);
     if (existingQty + qty > available) {
       toast(`Only ${available} pcs available for ${brandOf(product)} ${product.model}. You tried to add ${existingQty + qty} pcs.`, "error");

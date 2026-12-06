@@ -495,7 +495,7 @@ export type TransactionDetail = {
     unitPrice: string;
     discount: string;
     total: string;
-    product: { id: string; brand: string | { name: string }; model: string; storage: string | null; ram: string | null };
+    product: { id: string; brand: string | { name: string }; model: string; storage: string | null; ram: string | null; barcode?: string | null };
     unit: { id: string; imei: string; status: string; costPrice?: string } | null;
   }[];
   payments: {
@@ -609,6 +609,8 @@ export type DeviceLedgerRow = {
 export type ProductLedger = {
   product: { id: string; brand: string; color: string | null; model: string; storage: string | null; sku: string | null; sellPrice: string; costPrice: string };
   units: { id: string; imei: string; status: string; condition: string }[];
+  inStock: number;
+  totalStock: number;
   ledger: { id: string; transactionId: string; type: string; number: string; date: string; qty: number; unitPrice: string; discount: string; total: string; contact: string; user: string; unit: { id: string; imei: string; status: string } | null }[];
   movements: StockMovement[];
 };

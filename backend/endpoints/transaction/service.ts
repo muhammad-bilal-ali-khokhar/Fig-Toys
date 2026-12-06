@@ -869,7 +869,7 @@ export async function createPurchaseReturn(input: PurchaseReturnInput, userId: s
     for (const item of input.items) {
       const product = await tx.product.findUnique({ where: { id: item.productId } });
       if (!product) throw new ApiError(404, "product.not_found", "Product not found");
-      const available = await availableQuantity(tx, item.productId);
+      const available = await availableQuantity(tx, item.productId, { units: false });
       if (item.quantity > available) {
         throw new ApiError(400, "stock.insufficient", `Only ${available} in stock for ${product.model}`);
       }
@@ -1581,7 +1581,7 @@ export async function modifyPurchase(id: string, input: CreatePurchaseInput, use
         const unit = await tx.unit.findUnique({ where: { id: item.unitId } });
         if (unit && unit.status === "IN_STOCK") {
           await tx.unit.delete({ where: { id: item.unitId } });
-          await removeMovements(tx, { unitId: item.unitId, type: "IN", note: "Purchased" });
+          await removeMovements(tx, { unitId: item.unitId, type: "IN" });
         }
       } else {
         await removeMovements(tx, { productId: item.productId, type: "IN", note: "Purchased", excludeUnits: true });

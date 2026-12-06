@@ -662,7 +662,7 @@ export default function InventoryPage() {
               <tbody>
                 {pageGroups.map((g) => {
                   const inStock =
-                    g.units.length > 0 ? g.units.filter((u) => u.status === "IN_STOCK").length : g.count;
+                    g.units.filter((u) => u.status === "IN_STOCK").length + (g.accessory?.qty ?? 0);
                   const avgCost =
                     g.units.length > 0
                       ? g.units.reduce((s, u) => s + (parseFloat(u.costPrice ?? "") || 0), 0) / g.count
@@ -1320,7 +1320,7 @@ function ProductLedgerSheet({ id, onClose, onOpenTxn }: { id: string; onClose: (
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-2xl bg-ink-50 px-3 py-2.5">
               <p className="text-[10px] font-bold uppercase tracking-widest text-ink-400">In stock</p>
-              <p className="mt-0.5 text-sm font-bold text-ink-900">{data.units.filter((u) => u.status === "IN_STOCK").length} / {data.units.length} units</p>
+              <p className="mt-0.5 text-sm font-bold text-ink-900">{data.inStock} / {data.totalStock} units</p>
             </div>
             <div className="rounded-2xl bg-ink-50 px-3 py-2.5">
               <p className="text-[10px] font-bold uppercase tracking-widest text-ink-400">Sell / Cost</p>

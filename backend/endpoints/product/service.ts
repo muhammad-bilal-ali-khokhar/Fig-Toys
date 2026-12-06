@@ -2,6 +2,7 @@ import { prisma } from "../../core/lib/prisma";
 import { ApiError } from "../../core/middleware/error";
 import { writeAudit } from "../../core/lib/audit";
 import { formatSku, nextSkuNumber } from "../../core/lib/sku";
+import { availableQuantity } from "../../core/lib/stock";
 import type { ImportProductInput, ProductInput } from "./schemas";
 
 async function findDuplicate(key: { brandId: string; model: string; storage?: string; colorId?: string; categoryId: string; carrier?: string | null }, excludeId?: string) {
@@ -90,7 +91,7 @@ export async function listProducts({ q, categoryId }: { q?: string; categoryId?:
     const qty = isAccessory
       ? (qtyByProduct.get(p.id) ?? 0) + (p.stockAdjustment ?? 0)
       : p.units.length;
-    const inStock = isAccessory ? qty : p.units.length;
+    const inStock = isAccessory ? qty + p.units.length : p.units.length;
     return {
       id: p.id,
       brandId: p.brandId,
@@ -472,9 +473,13 @@ export async function getProductLedger(id: string) {
     }),
     prisma.unit.findMany({ where: { productId: id }, select: { id: true, imei: true, status: true, condition: true } }),
   ]);
+  const looseStock = await availableQuantity(prisma, id, { units: false });
+  const inStock = units.filter((u) => u.status === "IN_STOCK").length + looseStock;
   return {
     product: { ...product, brand: product.brand.name, color: product.color?.name ?? null },
     units,
+    inStock,
+    totalStock: units.length + looseStock,
     ledger: items.map((it) => ({
       id: it.id,
       transactionId: it.transactionId,
