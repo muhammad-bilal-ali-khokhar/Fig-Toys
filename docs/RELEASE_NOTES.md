@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **Buy and edit the same barcode as many times as you like.** For toys tracked by barcode, the same barcode can now appear on more than one purchase, and editing a saved purchase no longer shows a duplicate warning. Each purchase adds its pieces to stock, so your count stays right.
+
 ## v0.2.51
 
 - **Return loose stock too, not just serial numbers.** Supplier returns now show the toys you buy by the piece even when the same toy also has serial numbered units. Pick the toy, set how many pieces you are returning, and the stock and refund update correctly.

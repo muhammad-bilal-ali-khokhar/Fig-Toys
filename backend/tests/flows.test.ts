@@ -499,6 +499,46 @@ describe("returns flow", () => {
     expect(updated.items).toHaveLength(1);
     expect(updated.items[0].quantity).toBe(1);
   });
+
+  it("allows the same accessory barcode across purchases and when modifying", async () => {
+    const brand = await prisma.brand.create({ data: { name: "Barcode Brand" } });
+    const category = await prisma.category.create({ data: { name: "Barcode Toys", type: "ACCESSORY" } });
+    const toy = await prisma.product.create({
+      data: {
+        brandId: brand.id,
+        model: "Barcode Book",
+        categoryId: category.id,
+        sku: "BC-SKU-1",
+        barcode: "2005648070994",
+        sellPrice: 1950,
+        costPrice: 1050,
+      },
+    });
+    const payload = {
+      contactId: vendorId,
+      items: [{ productId: toy.id, barcode: "2005648070994", costPrice: 1050, quantity: 1 }],
+      payments: [{ method: "CASH", amount: 1050 }],
+    };
+
+    const first = await request(app).post("/api/transaction/purchase").set(auth(cookie)).send(payload);
+    expect(first.status).toBe(201);
+    const second = await request(app).post("/api/transaction/purchase").set(auth(cookie)).send(payload);
+    expect(second.status).toBe(201);
+
+    const items = await prisma.transactionItem.findMany({ where: { productId: toy.id } });
+    expect(items).toHaveLength(2);
+    expect(items.every((i) => i.unitId === null)).toBe(true);
+    expect(await prisma.unit.count({ where: { imei: "2005648070994" } })).toBe(0);
+
+    const modified = await request(app)
+      .put(`/api/transaction/${second.body.data.id}/purchase`)
+      .set(auth(cookie))
+      .send(payload);
+    expect(modified.status).toBe(200);
+
+    const after = await prisma.transactionItem.findMany({ where: { productId: toy.id, unitId: null } });
+    expect(after.reduce((sum, i) => sum + i.quantity, 0)).toBe(2);
+  });
 });
 
 describe("financial integrity: payments reconcile to transaction totals", () => {

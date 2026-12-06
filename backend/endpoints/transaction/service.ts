@@ -373,9 +373,9 @@ export async function createPurchase(input: CreatePurchaseInput, userId: string)
   }
 
   for (const item of input.items) {
-    const product = await prisma.product.findUnique({ where: { id: item.productId } });
+    const product = await prisma.product.findUnique({ where: { id: item.productId }, include: { category: { select: { type: true } } } });
     if (!product) throw new ApiError(404, "product.not_found", "Product not found");
-    if (item.imei) {
+    if (item.imei && product.category.type !== "ACCESSORY") {
       const existing = await prisma.unit.findUnique({ where: { imei: item.imei } });
       if (existing && existing.status === "IN_STOCK") {
         throw new ApiError(400, "unit.imei_exists", `IMEI ${item.imei} already exists in stock`);
@@ -443,7 +443,32 @@ export async function createPurchase(input: CreatePurchaseInput, userId: string)
     });
 
     for (const item of input.items) {
-      if (item.imei) {
+      const product = await tx.product.findUnique({
+        where: { id: item.productId },
+        include: { category: { select: { type: true } } },
+      });
+      const isAccessory = product?.category.type === "ACCESSORY";
+      if (isAccessory) {
+        const qty = item.quantity ?? 1;
+        const code = item.barcode?.trim() || item.imei?.trim();
+        if (code) {
+          await tx.product.update({ where: { id: item.productId }, data: { barcode: code } });
+        }
+        await tx.stockMovement.create({
+          data: { productId: item.productId, type: "IN", qty, note: code ? `Purchased barcode ${code}` : "Purchased" },
+        });
+        await tx.transactionItem.create({
+          data: {
+            transactionId: created.id,
+            productId: item.productId,
+            unitId: null,
+            quantity: qty,
+            unitPrice: item.costPrice,
+            discount: 0,
+            total: item.costPrice * qty,
+          },
+        });
+      } else if (item.imei) {
         const unit = await ensurePurchaseUnit(tx, item, true);
         await tx.transactionItem.create({
           data: {
@@ -479,11 +504,7 @@ export async function createPurchase(input: CreatePurchaseInput, userId: string)
                   costPrice: item.costPrice,
                 },
               });
-          if (!existing) {
-            await tx.stockMovement.create({ data: { unitId: unit.id, productId: item.productId, type: "IN", note: `Purchased barcode ${item.barcode}` } });
-          } else {
-            await tx.stockMovement.create({ data: { unitId: unit.id, productId: item.productId, type: "IN", note: `Purchased barcode ${item.barcode}` } });
-          }
+          await tx.stockMovement.create({ data: { unitId: unit.id, productId: item.productId, type: "IN", note: `Purchased barcode ${item.barcode}` } });
           await tx.transactionItem.create({
             data: {
               transactionId: created.id,
@@ -496,11 +517,9 @@ export async function createPurchase(input: CreatePurchaseInput, userId: string)
             },
           });
         } else {
-          if (item.barcode) {
-            await tx.product.update({ where: { id: item.productId }, data: { barcode: item.barcode } });
-          }
+          await tx.product.update({ where: { id: item.productId }, data: { barcode: item.barcode } });
           await tx.stockMovement.create({
-            data: { productId: item.productId, type: "IN", qty, note: item.barcode ? `Purchased barcode ${item.barcode}` : "Purchased" },
+            data: { productId: item.productId, type: "IN", qty, note: `Purchased barcode ${item.barcode}` },
           });
           await tx.transactionItem.create({
             data: {
@@ -1526,9 +1545,9 @@ export async function modifyPurchase(id: string, input: CreatePurchaseInput, use
   const ownedUnitIds = new Set(existing.items.map((i) => i.unitId).filter(Boolean));
 
   for (const item of input.items) {
-    const product = await prisma.product.findUnique({ where: { id: item.productId } });
+    const product = await prisma.product.findUnique({ where: { id: item.productId }, include: { category: { select: { type: true } } } });
     if (!product) throw new ApiError(404, "product.not_found", "Product not found");
-    if (item.imei) {
+    if (item.imei && product.category.type !== "ACCESSORY") {
       const existingUnit = await prisma.unit.findUnique({ where: { imei: item.imei } });
       if (existingUnit && existingUnit.status === "IN_STOCK" && !ownedUnitIds.has(existingUnit.id as string)) {
         throw new ApiError(400, "unit.imei_exists", `IMEI ${item.imei} already exists in stock`);
@@ -1603,12 +1622,18 @@ export async function modifyPurchase(id: string, input: CreatePurchaseInput, use
     await splitCashByDrawer(tx, input.payments, input.items.map((i) => ({ productId: i.productId, total: i.costPrice * (i.quantity ?? 1) })));
 
     for (const item of input.items) {
-      if (item.imei) {
+      const product = await tx.product.findUnique({ where: { id: item.productId }, include: { category: { select: { type: true } } } });
+      const isAccessory = product?.category.type === "ACCESSORY";
+      const code = item.barcode?.trim() || item.imei?.trim();
+      if (!isAccessory && item.imei) {
         await ensurePurchaseUnit(tx, item, false);
       } else {
         const qty = item.quantity ?? 1;
+        if (isAccessory && code) {
+          await tx.product.update({ where: { id: item.productId }, data: { barcode: code } });
+        }
         await tx.stockMovement.create({
-          data: { productId: item.productId, type: "IN", qty, note: "Purchased" },
+          data: { productId: item.productId, type: "IN", qty, note: code ? `Purchased barcode ${code}` : "Purchased" },
         });
       }
     }
@@ -1629,7 +1654,9 @@ export async function modifyPurchase(id: string, input: CreatePurchaseInput, use
 
     await tx.transactionItem.deleteMany({ where: { transactionId: id } });
     for (const item of input.items) {
-      if (item.imei) {
+      const product = await tx.product.findUnique({ where: { id: item.productId }, include: { category: { select: { type: true } } } });
+      const isAccessory = product?.category.type === "ACCESSORY";
+      if (!isAccessory && item.imei) {
         const unit = await tx.unit.findFirst({ where: { imei: item.imei } });
         await tx.transactionItem.create({
           data: {
