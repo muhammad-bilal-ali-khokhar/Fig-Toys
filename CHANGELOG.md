@@ -4,7 +4,11 @@ All notable changes are documented here. Released sections are curated by hand
 for clarity; `scripts/changelog.sh` prepends the newest version's section on
 each release without overwriting earlier notes.
 
-## v0.2.51
+## v0.2.52
+
+- Released on: 2026-12-06
+
+- Allow repeated accessory barcodes on purchase and modify
 
 - Released on: 2026-12-06
 

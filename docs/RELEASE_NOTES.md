@@ -1,5 +1,7 @@
 ## Unreleased
 
+## v0.2.52
+
 - **Buy and edit the same barcode as many times as you like.** For toys tracked by barcode, the same barcode can now appear on more than one purchase, and editing a saved purchase no longer shows a duplicate warning. Each purchase adds its pieces to stock, so your count stays right.
 
 ## v0.2.51
