@@ -1,5 +1,7 @@
 ## Unreleased
 
+## v0.2.51
+
 - **Return loose stock too, not just serial numbers.** Supplier returns now show the toys you buy by the piece even when the same toy also has serial numbered units. Pick the toy, set how many pieces you are returning, and the stock and refund update correctly.
 - **Fix a serial or barcode on any purchase.** Open a saved purchase and change the serial number or barcode right on the item line, then save. The stock record updates with the corrected number, and the old one is removed automatically. This works for both serial numbered phones and toys you track by barcode.
 - **Stock numbers that always agree.** The Inventory screen now shows the same in stock count as your purchases, including toys you buy by the piece. If a toy has both serial numbered pieces and loose stock, both are added together, so you can trust the number you see.
